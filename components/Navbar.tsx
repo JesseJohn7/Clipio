@@ -18,7 +18,7 @@ export default function Navbar() {
         </Link>
 
         {/* Page switch */}
-        <nav className="flex items-center gap-5">
+       {/*  <nav className="flex items-center gap-5">
           <Link
             href="/app"
             className="text-[13px] font-medium text-zinc-400 transition-colors duration-200 hover:text-white"
@@ -31,7 +31,7 @@ export default function Navbar() {
           >
             Clip Studio
           </Link>
-        </nav>
+        </nav> */}
       </div>
     </header>
   )
