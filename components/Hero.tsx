@@ -31,9 +31,9 @@ import {
 
 const ui = {
   // gradients / accents (violet → fuchsia → pink, same as before)
-  gradientText: 'bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-transparent',
+  gradientText: 'bg-gradient-to-r from-violet-400 via-fuchsia-400 to-pink-400 bg-clip-text text-transparent',
   gradientBtn:
-    'bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 hover:from-violet-500 hover:via-purple-500 hover:to-fuchsia-500 text-white shadow-lg shadow-purple-600/25',
+    'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white shadow-lg shadow-violet-600/20',
   softBtn:
     'border border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20 hover:text-white',
   // surfaces
@@ -311,14 +311,11 @@ export default function Hero() {
     <section className="relative isolate flex min-h-[90svh] w-full flex-col items-center justify-center overflow-hidden bg-black px-4 pb-16 pt-28 sm:px-6 sm:pb-20 sm:pt-32">
       {/* Background glow */}
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        {/* purple wash from the top, fading to black */}
-        <div className="absolute inset-0 bg-gradient-to-b from-purple-950/70 via-violet-950/20 to-black" />
-        {/* main glow */}
-        <div className="absolute left-1/2 top-1/3 h-[320px] w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-violet-600/40 via-purple-600/30 to-fuchsia-600/30 blur-[100px] sm:h-[520px] sm:w-[820px] sm:blur-[140px]" />
+        <div className="absolute left-1/2 top-1/3 h-[320px] w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-600/20 blur-[100px] sm:h-[500px] sm:w-[800px] sm:blur-[130px]" />
       </div>
 
       {/* Badge */}
-      <div className="mb-5 flex max-w-full items-center gap-2 rounded-full border border-purple-500/30 bg-purple-500/10 px-3.5 py-1.5 sm:mb-6 sm:px-4">
+      <div className="mb-5 flex max-w-full items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3.5 py-1.5 sm:mb-6 sm:px-4">
         <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-violet-400 motion-reduce:animate-none" />
         <span className="truncate text-[11px] font-medium tracking-wide text-violet-300 sm:text-xs">
           100% free · Unlimited downloads · MP3 included
