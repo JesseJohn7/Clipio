@@ -236,7 +236,7 @@ export default function Hero() {
     const a = document.createElement('a')
     a.href = proxyUrl(result.downloadUrl)
     // result.title already includes the correct extension (.mp4 or .jpg)
-    a.download = result.title ?? 'clipio-video.mp4'
+    a.download = result.title ?? 'video.mp4'
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
@@ -268,7 +268,7 @@ export default function Hero() {
         return
       }
 
-      const filename = `${data.title ?? 'clipio-audio'}.mp3`
+      const filename = `${data.title ?? 'audio'}.mp3`
 
       try {
         const audioRes = await fetch(downloadUrl)
@@ -309,19 +309,9 @@ export default function Hero() {
 
   return (
     <section className="relative isolate flex min-h-[90svh] w-full flex-col items-center justify-center overflow-hidden bg-black px-4 pb-16 pt-28 sm:px-6 sm:pb-20 sm:pt-32">
-      {/* Background: glow + faint grid */}
+      {/* Background glow */}
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute left-1/2 top-1/3 h-[320px] w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-600/20 blur-[100px] sm:h-[500px] sm:w-[800px] sm:blur-[130px]" />
-        <div
-          className="absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)',
-            backgroundSize: '48px 48px',
-            maskImage: 'radial-gradient(ellipse 60% 50% at 50% 35%, #000 30%, transparent 100%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 60% 50% at 50% 35%, #000 30%, transparent 100%)',
-          }}
-        />
       </div>
 
       {/* Badge */}
@@ -378,82 +368,81 @@ export default function Hero() {
 
         {/* Input card */}
         <div
-          className={`rounded-2xl p-2 transition-all duration-300 sm:p-2.5 ${ui.card} ${
+          className={`rounded-2xl px-3 py-1.5 transition-all duration-300 sm:px-4 ${ui.card} ${
             hasError
               ? 'border-red-500/60 shadow-lg shadow-red-500/10'
               : 'focus-within:border-violet-500/60 focus-within:shadow-lg focus-within:shadow-violet-500/10'
           }`}
         >
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2 sm:px-3">
-              {activePlatform ? (
-                <span
-                  title={activePlatform.label}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-semibold transition-all duration-300 sm:px-2.5 ${activePlatform.color}`}
-                >
-                  <activePlatform.icon className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden md:inline">{activePlatform.label}</span>
-                  <span className="sr-only md:hidden">{activePlatform.label}</span>
-                </span>
-              ) : (
-                <Link2 className="h-5 w-5 shrink-0 text-zinc-500" aria-hidden="true" />
-              )}
-
-              <input
-                ref={inputRef}
-                type="text"
-                inputMode="url"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-label="Video URL"
-                aria-invalid={hasError}
-                value={url}
-                onChange={e => {
-                  setUrl(e.target.value)
-                  setError('')
-                  setMp3Error('')
-                  if (status === 'error') setStatus('idle')
-                  if (status === 'success') {
-                    setStatus('idle')
-                    setResult(null)
-                    setIsPlaying(false)
-                  }
-                }}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && status !== 'success' && status !== 'loading') handleFetch()
-                }}
-                placeholder="Paste video link here…"
-                className="h-11 min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-zinc-600 sm:text-sm"
-              />
-
-              {url && (
-                <button
-                  onClick={handleReset}
-                  aria-label="Clear"
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-400 transition hover:bg-zinc-700 hover:text-white ${ui.focus}`}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-
-            {status !== 'success' && (
-              <button
-                onClick={handleFetch}
-                disabled={status === 'loading' || !url.trim()}
-                className={`flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-auto ${ui.gradientBtn} ${ui.focus}`}
+          <div className="flex items-center gap-2.5">
+            {activePlatform ? (
+              <span
+                title={activePlatform.label}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-semibold transition-all duration-300 sm:px-2.5 ${activePlatform.color}`}
               >
-                {status === 'loading' ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                )}
-                {status === 'loading' ? 'Fetching…' : 'Download'}
+                <activePlatform.icon className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden md:inline">{activePlatform.label}</span>
+                <span className="sr-only md:hidden">{activePlatform.label}</span>
+              </span>
+            ) : (
+              <Link2 className="h-5 w-5 shrink-0 text-zinc-500" aria-hidden="true" />
+            )}
+
+            <input
+              ref={inputRef}
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-label="Video URL"
+              aria-invalid={hasError}
+              value={url}
+              onChange={e => {
+                setUrl(e.target.value)
+                setError('')
+                setMp3Error('')
+                if (status === 'error') setStatus('idle')
+                if (status === 'success') {
+                  setStatus('idle')
+                  setResult(null)
+                  setIsPlaying(false)
+                }
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && status !== 'success' && status !== 'loading') handleFetch()
+              }}
+              placeholder="Paste video link here…"
+              className="h-12 min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-zinc-600 sm:text-sm"
+            />
+
+            {url && (
+              <button
+                onClick={handleReset}
+                aria-label="Clear"
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-400 transition hover:bg-zinc-700 hover:text-white ${ui.focus}`}
+              >
+                <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
         </div>
+
+        {/* Download button (outside the input box) */}
+        {status !== 'success' && (
+          <button
+            onClick={handleFetch}
+            disabled={status === 'loading' || !url.trim()}
+            className={`mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${ui.gradientBtn} ${ui.focus}`}
+          >
+            {status === 'loading' ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Download className="h-4 w-4" aria-hidden="true" />
+            )}
+            {status === 'loading' ? 'Fetching…' : 'Download'}
+          </button>
+        )}
 
         {/* Error */}
         {error && (
