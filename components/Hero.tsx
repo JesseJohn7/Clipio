@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import type { IconType } from 'react-icons'
 import {
   FaFacebook,
@@ -9,7 +9,43 @@ import {
   FaTiktok,
   FaXTwitter,
 } from 'react-icons/fa6'
-import { Download, Link2, Loader2, CheckCircle, XCircle, Play, X, Clipboard } from 'lucide-react'
+import {
+  Download,
+  Link2,
+  Loader2,
+  CheckCircle2,
+  XCircle,
+  Play,
+  X,
+  ClipboardPaste,
+  Music,
+  RotateCcw,
+} from 'lucide-react'
+
+/* -------------------------------------------------------------------------- */
+/*  Design tokens                                                             */
+/*  Change these in ONE place to re-theme the whole hero.                     */
+/*  Font is inherited from your layout (no font-family set here), so it       */
+/*  always matches the rest of the landing page.                              */
+/* -------------------------------------------------------------------------- */
+
+const ui = {
+  // gradients / accents (violet → fuchsia → pink, same as before)
+  gradientText: 'bg-gradient-to-r from-violet-400 via-fuchsia-400 to-pink-400 bg-clip-text text-transparent',
+  gradientBtn:
+    'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white shadow-lg shadow-violet-600/20',
+  softBtn:
+    'border border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20 hover:text-white',
+  // surfaces
+  card: 'border border-zinc-800 bg-zinc-900/70 backdrop-blur',
+  // keyboard focus ring used on every interactive element
+  focus:
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-black',
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Platforms                                                                 */
+/* -------------------------------------------------------------------------- */
 
 type Platform = {
   label: string
@@ -53,53 +89,55 @@ const PLATFORMS: Platform[] = [
 
 type Status = 'idle' | 'loading' | 'success' | 'error'
 
-/** Parse a URL even if the protocol is missing; returns null if it can't be parsed. */
-function parseHost(raw: string): string | null {
+type Result = {
+  downloadUrl: string
+  title: string
+  platform: string
+  mediaType?: 'video' | 'image'
+  quality?: string
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Helpers                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** Add https:// if the user pasted a link without a protocol. */
+function normalizeUrl(raw: string): string | null {
   const value = raw.trim()
-  if (!value) return null
+  if (!value || /\s/.test(value)) return null
+  const withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`
   try {
-    return new URL(value).hostname.toLowerCase().replace(/^www\./, '')
+    const u = new URL(withProtocol)
+    if (!u.hostname.includes('.')) return null
+    return u.toString()
   } catch {
-    try {
-      return new URL(`https://${value}`).hostname.toLowerCase().replace(/^www\./, '')
-    } catch {
-      return null
-    }
+    return null
   }
+}
+
+function getHost(raw: string): string | null {
+  const normalized = normalizeUrl(raw)
+  if (!normalized) return null
+  return new URL(normalized).hostname.toLowerCase().replace(/^www\./, '')
 }
 
 /** Exact hostname match (so "netflix.com" is not mistaken for "x.com"). */
 function detectPlatform(url: string): Platform | null {
-  const host = parseHost(url)
+  const host = getHost(url)
   if (!host) return null
-  return (
-    PLATFORMS.find(p => p.domains.some(d => host === d || host.endsWith(`.${d}`))) ?? null
-  )
+  return PLATFORMS.find(p => p.domains.some(d => host === d || host.endsWith(`.${d}`))) ?? null
 }
 
-function proxyUrl(raw: string) {
-  return `/api/proxy?url=${encodeURIComponent(raw)}`
-}
+const proxyUrl = (raw: string) => `/api/proxy?url=${encodeURIComponent(raw)}`
 
-function isVideoUrl(val: string) {
-  try {
-    new URL(val)
-  } catch {
-    return false
-  }
-  return detectPlatform(val) !== null
-}
+/* -------------------------------------------------------------------------- */
+/*  Component                                                                 */
+/* -------------------------------------------------------------------------- */
 
 export default function Hero() {
   const [url, setUrl] = useState('')
   const [status, setStatus] = useState<Status>('idle')
-    const [result, setResult] = useState<{
-    downloadUrl: string
-    title: string
-    platform: string
-    mediaType?: 'video' | 'image'
-    quality?: string
-  } | null>(null)
+  const [result, setResult] = useState<Result | null>(null)
   const [error, setError] = useState('')
   const [isPlaying, setIsPlaying] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -108,19 +146,23 @@ export default function Hero() {
   const [clipboardSuggestion, setClipboardSuggestion] = useState('')
   const [showClipboardBanner, setShowClipboardBanner] = useState(false)
   const hasCheckedClipboard = useRef(false)
+  const inputRef = useRef<HTMLInputElement>(null)
 
+  /* ---- clipboard suggestion ---- */
   useEffect(() => {
     const checkClipboard = async () => {
       if (hasCheckedClipboard.current) return
       if (!navigator.clipboard?.readText) return
       try {
-        const text = await navigator.clipboard.readText()
-        if (text && isVideoUrl(text.trim())) {
-          setClipboardSuggestion(text.trim())
+        const text = (await navigator.clipboard.readText()).trim()
+        if (text && detectPlatform(text)) {
+          setClipboardSuggestion(text)
           setShowClipboardBanner(true)
           hasCheckedClipboard.current = true
         }
-      } catch { }
+      } catch {
+        /* permission denied – ignore */
+      }
     }
 
     checkClipboard()
@@ -132,17 +174,23 @@ export default function Hero() {
     setUrl(clipboardSuggestion)
     setShowClipboardBanner(false)
     setError('')
+    inputRef.current?.focus()
   }
 
   const activePlatform = url ? detectPlatform(url) : null
 
-  const isValidUrl = (val: string) => {
-    try { new URL(val); return true } catch { return false }
-  }
+  /* ---- fetch video info ---- */
+  const handleFetch = useCallback(async () => {
+    const normalized = normalizeUrl(url)
 
-  const handleFetch = async () => {
-    if (!url.trim() || !isValidUrl(url)) {
-      setError('Please paste a valid video URL')
+    if (!normalized) {
+      setError('That doesn’t look like a link. Paste the full video URL.')
+      setStatus('error')
+      return
+    }
+    if (!detectPlatform(normalized)) {
+      setError('This site isn’t supported yet. Try TikTok, X, Instagram, Facebook or LinkedIn.')
+      setStatus('error')
       return
     }
 
@@ -156,18 +204,17 @@ export default function Hero() {
       const res = await fetch('/api/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url: normalized }),
       })
       const data = await res.json()
-
       if (!res.ok) throw new Error(data.error || 'Download failed')
       setResult(data)
       setStatus('success')
     } catch (err: any) {
-      setError(err.message)
+      setError(err?.message || 'Something went wrong. Please try again.')
       setStatus('error')
     }
-  }
+  }, [url])
 
   const handleReset = () => {
     setUrl('')
@@ -179,9 +226,11 @@ export default function Hero() {
     setIsMp3Loading(false)
     setMp3Error('')
     hasCheckedClipboard.current = false
+    inputRef.current?.focus()
   }
 
-   const handleSaveVideo = () => {
+  /* ---- save video / image ---- */
+  const handleSaveVideo = () => {
     if (!result) return
     setIsSaving(true)
     const a = document.createElement('a')
@@ -194,6 +243,7 @@ export default function Hero() {
     setTimeout(() => setIsSaving(false), 3000)
   }
 
+  /* ---- extract MP3 ---- */
   const handleMp3 = async () => {
     if (!result) return
     setIsMp3Loading(true)
@@ -203,9 +253,8 @@ export default function Hero() {
       const res = await fetch('/api/mp3', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url: normalizeUrl(url) ?? url }),
       })
-
       const data = await res.json()
 
       if (!res.ok) {
@@ -250,253 +299,336 @@ export default function Hero() {
     }
   }
 
-  return (
-    <section className="relative w-full min-h-[90vh] flex flex-col items-center justify-center bg-black px-4 pb-20 pt-32 overflow-hidden">
+  const isImage = result?.mediaType === 'image'
+  const resultPlatform = result ? PLATFORMS.find(p => p.label === result.platform) : undefined
+  const hasError = status === 'error' && !!error
 
-      {/* Background glow */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <div className="h-[500px] w-[800px] rounded-full bg-violet-600/10 blur-[120px]" />
+  /* ---------------------------------------------------------------------- */
+  /*  Render                                                                */
+  /* ---------------------------------------------------------------------- */
+
+  return (
+    <section className="relative isolate flex min-h-[90svh] w-full flex-col items-center justify-center overflow-hidden bg-black px-4 pb-16 pt-28 sm:px-6 sm:pb-20 sm:pt-32">
+      {/* Background: glow + faint grid */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute left-1/2 top-1/3 h-[320px] w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-600/20 blur-[100px] sm:h-[500px] sm:w-[800px] sm:blur-[130px]" />
+        <div
+          className="absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)',
+            backgroundSize: '48px 48px',
+            maskImage: 'radial-gradient(ellipse 60% 50% at 50% 35%, #000 30%, transparent 100%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 60% 50% at 50% 35%, #000 30%, transparent 100%)',
+          }}
+        />
       </div>
 
       {/* Badge */}
-      <div className="mb-6 flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-4 py-1.5">
-        <span className="h-1.5 w-1.5 rounded-full bg-violet-400 animate-pulse" />
-        <span className="text-xs font-medium text-violet-300 tracking-wide">
+      <div className="mb-5 flex max-w-full items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3.5 py-1.5 sm:mb-6 sm:px-4">
+        <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-violet-400 motion-reduce:animate-none" />
+        <span className="truncate text-[11px] font-medium tracking-wide text-violet-300 sm:text-xs">
           100% free · Unlimited downloads · MP3 included
         </span>
       </div>
 
       {/* Headline */}
-      <h1 className="text-white text-4xl md:text-6xl lg:text-7xl font-black tracking-tighter text-center max-w-4xl leading-[1.05] mb-4">
-        Download any video <br />
-        <span className="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-pink-400 bg-clip-text text-transparent">
-          from anywhere.
-        </span>
+      <h1 className="mb-4 max-w-4xl text-balance text-center text-[2.5rem] font-black leading-[1.05] tracking-tighter text-white sm:text-5xl md:text-6xl lg:text-7xl">
+        Download any video{' '}
+        <br className="hidden sm:block" />
+        <span className={ui.gradientText}>from anywhere.</span>
       </h1>
 
-      <p className="text-zinc-400 text-base md:text-lg text-center max-w-xl mb-10 md:mb-14">
-        Paste a link from TikTok, X, Instagram, Facebook or LinkedIn — download the video or extract MP3, completely free.
+      <p className="mb-8 max-w-xl text-balance text-center text-sm leading-relaxed text-zinc-400 sm:mb-10 sm:text-base md:mb-12 md:text-lg">
+        Paste a link from TikTok, X, Instagram, Facebook or LinkedIn — download the video or
+        extract the MP3, completely free.
       </p>
 
-      {/* Search Bar */}
-      <div className="w-full max-w-2xl mt-4 md:mt-6">
-
+      {/* ------------------------------------------------------------------ */}
+      {/*  Input + results                                                    */}
+      {/* ------------------------------------------------------------------ */}
+      <div className="w-full max-w-2xl">
         {/* Clipboard banner */}
         {showClipboardBanner && (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <Clipboard className="h-4 w-4 text-violet-400 shrink-0" />
-              <span className="text-xs text-violet-300 truncate">Video link copied — paste it?</span>
+          <div
+            role="status"
+            className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2.5 sm:px-4"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <ClipboardPaste className="h-4 w-4 shrink-0 text-violet-400" aria-hidden="true" />
+              <span className="truncate text-xs text-violet-200">Video link copied. Paste it?</span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 onClick={handlePasteFromClipboard}
-                className="text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 px-3 py-1.5 rounded-lg transition"
+                className={`rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-violet-500 ${ui.focus}`}
               >
                 Paste
               </button>
-              <button onClick={() => setShowClipboardBanner(false)} className="text-zinc-500 hover:text-white transition">
+              <button
+                onClick={() => setShowClipboardBanner(false)}
+                aria-label="Dismiss"
+                className={`rounded-md p-1 text-zinc-500 transition hover:text-white ${ui.focus}`}
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
           </div>
         )}
 
-        <div className={`rounded-2xl border bg-zinc-900/80 backdrop-blur transition-all duration-300 ${
-          status === 'error' && error
-            ? 'border-red-500/60 shadow-red-500/10 shadow-lg'
-            : 'border-zinc-700 focus-within:border-violet-500/60 focus-within:shadow-violet-500/10 focus-within:shadow-lg'
-        }`}>
-          <div className="flex items-center gap-3 px-3 py-3">
-            {activePlatform ? (
-              <span
-                title={activePlatform.label}
-                className={`shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-full border ${activePlatform.color} transition-all duration-300`}
-              >
-                <activePlatform.icon className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">{activePlatform.label}</span>
-                <span className="sr-only sm:hidden">{activePlatform.label}</span>
-              </span>
-            ) : (
-              <Link2 className="h-5 w-5 text-zinc-500 shrink-0" />
-            )}
+        {/* Input card */}
+        <div
+          className={`rounded-2xl p-2 transition-all duration-300 sm:p-2.5 ${ui.card} ${
+            hasError
+              ? 'border-red-500/60 shadow-lg shadow-red-500/10'
+              : 'focus-within:border-violet-500/60 focus-within:shadow-lg focus-within:shadow-violet-500/10'
+          }`}
+        >
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2 sm:px-3">
+              {activePlatform ? (
+                <span
+                  title={activePlatform.label}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-semibold transition-all duration-300 sm:px-2.5 ${activePlatform.color}`}
+                >
+                  <activePlatform.icon className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden md:inline">{activePlatform.label}</span>
+                  <span className="sr-only md:hidden">{activePlatform.label}</span>
+                </span>
+              ) : (
+                <Link2 className="h-5 w-5 shrink-0 text-zinc-500" aria-hidden="true" />
+              )}
 
-            <input
-              type="url"
-              value={url}
-              onChange={e => {
-                setUrl(e.target.value)
-                setError('')
-                setMp3Error('')
-                if (status === 'success') {
-                  setStatus('idle')
-                  setResult(null)
-                  setIsPlaying(false)
-                }
-              }}
-              onKeyDown={e => e.key === 'Enter' && status !== 'success' && handleFetch()}
-              placeholder="Paste video URL…"
-              className="flex-1 min-w-0 bg-transparent text-white text-sm outline-none placeholder:text-zinc-600"
-            />
+              <input
+                ref={inputRef}
+                type="text"
+                inputMode="url"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-label="Video URL"
+                aria-invalid={hasError}
+                value={url}
+                onChange={e => {
+                  setUrl(e.target.value)
+                  setError('')
+                  setMp3Error('')
+                  if (status === 'error') setStatus('idle')
+                  if (status === 'success') {
+                    setStatus('idle')
+                    setResult(null)
+                    setIsPlaying(false)
+                  }
+                }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && status !== 'success' && status !== 'loading') handleFetch()
+                }}
+                placeholder="Paste video link here…"
+                className="h-11 min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-zinc-600 sm:text-sm"
+              />
 
-            {url && (
-              <button
-                onClick={handleReset}
-                className="shrink-0 flex items-center justify-center w-7 h-7 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition-all duration-200"
-                title="Clear"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+              {url && (
+                <button
+                  onClick={handleReset}
+                  aria-label="Clear"
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-400 transition hover:bg-zinc-700 hover:text-white ${ui.focus}`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
 
             {status !== 'success' && (
               <button
                 onClick={handleFetch}
                 disabled={status === 'loading' || !url.trim()}
-                className="shrink-0 flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 sm:px-5 py-2.5 text-sm font-semibold text-white transition-all hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-auto ${ui.gradientBtn} ${ui.focus}`}
               >
-                {status === 'loading'
-                  ? <Loader2 className="h-4 w-4 animate-spin" />
-                  : <Download className="h-4 w-4" />
-                }
-                <span className="hidden sm:block">
-                  {status === 'loading' ? 'Fetching…' : 'Download'}
-                </span>
+                {status === 'loading' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                )}
+                {status === 'loading' ? 'Fetching…' : 'Download'}
               </button>
             )}
           </div>
         </div>
 
-        {/* Generic error */}
+        {/* Error */}
         {error && (
-          <div className="mt-3 flex items-center gap-2 text-red-400 text-sm px-1">
-            <XCircle className="h-4 w-4 shrink-0" />
-            {error}
+          <div role="alert" className="mt-3 flex items-start gap-2 px-1 text-sm text-red-400">
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
         )}
 
-        {/* Success Preview Card */}
+        {/* Loading skeleton */}
+        {status === 'loading' && (
+          <div
+            aria-hidden
+            className={`mt-4 overflow-hidden rounded-2xl ${ui.card}`}
+          >
+            <div className="h-11 border-b border-zinc-800" />
+            <div className="h-48 animate-pulse bg-zinc-900 motion-reduce:animate-none sm:h-64" />
+          </div>
+        )}
+
+        {/* Success card */}
         {status === 'success' && result && (
-          <div className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-900/90 overflow-hidden shadow-2xl shadow-violet-500/5">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
-              <div className="flex items-center gap-2 min-w-0">
-                <CheckCircle className="h-4 w-4 text-emerald-400 shrink-0" />
-                <span className="text-sm font-medium text-white truncate">{result.title}</span>
+          <div className={`mt-4 overflow-hidden rounded-2xl shadow-2xl shadow-violet-500/5 ${ui.card}`}>
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-3 py-3 sm:px-4">
+              <div className="flex min-w-0 items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                <span className="truncate text-sm font-medium text-white">{result.title}</span>
               </div>
-              <div className="flex items-center gap-2 shrink-0 ml-3">
+              <div className="flex shrink-0 items-center gap-2">
                 {result.quality && (
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-full border text-violet-300 border-violet-500/40 bg-violet-500/10">
+                  <span className="rounded-full border border-violet-500/40 bg-violet-500/10 px-2 py-0.5 text-xs font-bold text-violet-300">
                     {result.quality}p
                   </span>
                 )}
-                {(() => {
-                  const p = PLATFORMS.find(p => p.label === result.platform)
-                  return p ? (
-                    <span
-                      title={result.platform}
-                      className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border ${p.color}`}
-                    >
-                      <p.icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="hidden sm:inline">{result.platform}</span>
-                      <span className="sr-only sm:hidden">{result.platform}</span>
-                    </span>
-                  ) : null
-                })()}
+                {resultPlatform && (
+                  <span
+                    title={result.platform}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-semibold ${resultPlatform.color}`}
+                  >
+                    <resultPlatform.icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">{result.platform}</span>
+                    <span className="sr-only sm:hidden">{result.platform}</span>
+                  </span>
+                )}
               </div>
             </div>
 
+            {/* Preview */}
             <div className="relative bg-black">
-              {!isPlaying ? (
-                <div
-                  className="relative flex items-center justify-center h-64 md:h-80 bg-zinc-950 cursor-pointer group"
+              {isImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={proxyUrl(result.downloadUrl)}
+                  alt={result.title}
+                  className="mx-auto max-h-[60svh] w-full bg-black object-contain"
+                />
+              ) : !isPlaying ? (
+                <button
+                  type="button"
                   onClick={() => setIsPlaying(true)}
+                  aria-label="Preview video"
+                  className={`group relative flex h-56 w-full items-center justify-center bg-zinc-950 sm:h-72 md:h-80 ${ui.focus}`}
                 >
                   <div className="absolute inset-0 overflow-hidden">
                     <video
                       src={proxyUrl(result.downloadUrl)}
-                      className="w-full h-full object-cover blur-xl opacity-30 scale-110"
+                      className="h-full w-full scale-110 object-cover opacity-30 blur-xl"
                       muted
+                      playsInline
                       preload="metadata"
                     />
                   </div>
                   <div className="relative z-10 flex flex-col items-center gap-3">
-                    <div className="flex items-center justify-center w-16 h-16 rounded-full bg-white/10 border border-white/20 backdrop-blur-sm group-hover:bg-white/20 group-hover:scale-110 transition-all duration-300">
-                      <Play className="h-7 w-7 text-white fill-white ml-1" />
+                    <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-white/10 backdrop-blur-sm transition-all duration-300 group-hover:scale-110 group-hover:bg-white/20 motion-reduce:transition-none">
+                      <Play className="ml-1 h-7 w-7 fill-white text-white" aria-hidden="true" />
                     </div>
-                    <span className="text-zinc-400 text-xs">Click to preview</span>
+                    <span className="text-xs text-zinc-400">Tap to preview</span>
                   </div>
-                </div>
+                </button>
               ) : (
                 <video
                   src={proxyUrl(result.downloadUrl)}
                   controls
                   autoPlay
-                  className="w-full max-h-80 bg-black object-contain"
+                  playsInline
+                  className="mx-auto max-h-[60svh] w-full bg-black object-contain"
                   preload="auto"
                   onError={() => setIsPlaying(false)}
                 />
               )}
             </div>
 
-            {/* Download buttons */}
-            <div className="px-4 py-4 flex flex-col gap-2">
-              <button
-                onClick={handleSaveVideo}
-                disabled={isSaving}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 py-3 text-sm font-semibold text-white transition disabled:opacity-80 disabled:cursor-not-allowed"
-              >
-                {isSaving ? (
-                  <><Loader2 className="h-4 w-4 animate-spin" />Downloading…</>
-                ) : (
-                  <><Download className="h-4 w-4" />Download Video {result.quality ? `(${result.quality}p)` : ''}</>
-                )}
-              </button>
-
-              <div className="flex flex-col gap-1.5">
+            {/* Actions */}
+            <div className="flex flex-col gap-2 p-3 sm:p-4">
+              <div className={`grid gap-2 ${isImage ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
                 <button
-                  onClick={handleMp3}
-                  disabled={isMp3Loading}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-violet-500/40 bg-violet-500/10 hover:bg-violet-500/20 py-3 text-sm font-semibold text-violet-300 hover:text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  onClick={handleSaveVideo}
+                  disabled={isSaving}
+                  className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-80 ${ui.gradientBtn} ${ui.focus}`}
                 >
-                  {isMp3Loading ? (
-                    <><Loader2 className="h-4 w-4 animate-spin" />Extracting audio…</>
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      Downloading…
+                    </>
                   ) : (
-                    <>🎵 Download MP3</>
+                    <>
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      {isImage ? 'Download image' : 'Download video'}
+                      {result.quality ? ` (${result.quality}p)` : ''}
+                    </>
                   )}
                 </button>
-                {mp3Error && (
-                  <div className="flex items-center gap-1.5 px-1">
-                    <XCircle className="h-3.5 w-3.5 text-red-400 shrink-0" />
-                    <span className="text-xs text-red-400">{mp3Error}</span>
-                  </div>
+
+                {!isImage && (
+                  <button
+                    onClick={handleMp3}
+                    disabled={isMp3Loading}
+                    className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${ui.softBtn} ${ui.focus}`}
+                  >
+                    {isMp3Loading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        Extracting audio…
+                      </>
+                    ) : (
+                      <>
+                        <Music className="h-4 w-4" aria-hidden="true" />
+                        Download MP3
+                      </>
+                    )}
+                  </button>
                 )}
               </div>
+
+              {mp3Error && (
+                <div role="alert" className="flex items-center gap-1.5 px-1">
+                  <XCircle className="h-3.5 w-3.5 shrink-0 text-red-400" aria-hidden="true" />
+                  <span className="text-xs text-red-400">{mp3Error}</span>
+                </div>
+              )}
+
+              <button
+                onClick={handleReset}
+                className={`mt-1 inline-flex items-center justify-center gap-1.5 self-center rounded-md px-2 py-1 text-xs text-zinc-500 transition hover:text-white ${ui.focus}`}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Download another
+              </button>
             </div>
           </div>
         )}
       </div>
 
       {/* Platform icons */}
-      <div className="flex flex-wrap items-center justify-center gap-3 mt-10">
+      <ul className="mt-10 flex flex-wrap items-center justify-center gap-2.5 sm:mt-12 sm:gap-3">
         {PLATFORMS.map(p => {
           const isActive = activePlatform?.label === p.label
           return (
-            <span
+            <li
               key={p.label}
-              role="img"
-              aria-label={p.label}
               title={p.label}
-              className={`grid size-11 place-items-center rounded-xl border transition-all duration-300 cursor-default ${
+              className={`grid size-10 cursor-default place-items-center rounded-xl border transition-all duration-300 sm:size-11 ${
                 isActive
                   ? `${p.color} scale-110`
                   : 'border-zinc-800 bg-zinc-900/60 text-zinc-500 hover:border-zinc-600 hover:text-zinc-300'
               }`}
             >
               <p.icon className="h-5 w-5" aria-hidden="true" />
-            </span>
+              <span className="sr-only">{p.label}</span>
+            </li>
           )
         })}
-      </div>
+      </ul>
     </section>
   )
 }
