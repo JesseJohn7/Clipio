@@ -190,6 +190,9 @@ export default function LandingPage() {
           <a className="text-[13px] font-medium text-[#b1afbb] transition-colors duration-200 hover:text-white" href="#features">
             Why Clipio
           </a>
+          <Link className="text-[13px] font-medium text-[#b1afbb] transition-colors duration-200 hover:text-white" href="/clips">
+            Clip Studio
+          </Link>
         </nav>
 
         <div className="flex items-center gap-2.5 md:gap-4">

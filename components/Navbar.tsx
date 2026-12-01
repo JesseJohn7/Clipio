@@ -16,6 +16,22 @@ export default function Navbar() {
             Clipio
           </span>
         </Link>
+
+        {/* Page switch */}
+        <nav className="flex items-center gap-5">
+          <Link
+            href="/app"
+            className="text-[13px] font-medium text-zinc-400 transition-colors duration-200 hover:text-white"
+          >
+            Downloader
+          </Link>
+          <Link
+            href="/clips"
+            className="text-[13px] font-medium text-zinc-400 transition-colors duration-200 hover:text-white"
+          >
+            Clip Studio
+          </Link>
+        </nav>
       </div>
     </header>
   )
