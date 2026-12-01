@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import { useInstallApp } from '@/components/InstallApp' /* INSTALL 1 of 6: import */
 import {
   ArrowDown,
   ArrowRight,
@@ -107,6 +108,7 @@ export default function LandingPage() {
   const pageRef = useRef<HTMLElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = () => setMenuOpen(false)
+  const { showInstall, requestInstall, dialog } = useInstallApp() /* INSTALL 2 of 6: hook */
 
   /* scroll reveal */
   useEffect(() => {
@@ -207,6 +209,18 @@ export default function LandingPage() {
             <span className="hidden lg:inline">Star on GitHub</span>
           </a> */}
 
+          {/* INSTALL 3 of 6: desktop header button */}
+          {showInstall && (
+            <button
+              type="button"
+              onClick={requestInstall}
+              className="hidden min-h-[39px] items-center justify-center gap-2 rounded-[11px] border border-white/[0.12] bg-white/[0.04] px-[14px] text-[13px] font-semibold text-[#dedce6] transition duration-200 hover:border-[rgba(190,162,255,0.45)] hover:text-white md:inline-flex"
+            >
+              <Download size={15} aria-hidden="true" />
+              Install app
+            </button>
+          )}
+
           <Link
             className="hidden min-h-[39px] items-center justify-center gap-2.5 rounded-[11px] border border-[rgba(222,209,255,0.65)] bg-[linear-gradient(135deg,#d6c6ff,#a788f2)] px-[15px] text-[13px] font-bold text-[#171222] shadow-[0_0_28px_rgba(173,135,255,0.14)] transition duration-200 hover:-translate-y-0.5 hover:brightness-[1.07] hover:shadow-[0_9px_36px_rgba(173,135,255,0.28)] md:inline-flex"
             href="/app"
@@ -255,6 +269,25 @@ export default function LandingPage() {
               Why Clipio
               <ArrowRight size={15} aria-hidden="true" className="text-[#777481]" />
             </a>
+
+            {/* INSTALL 4 of 6: mobile menu row */}
+            {showInstall && (
+              <button
+                type="button"
+                className={`${menuRow} w-full`}
+                onClick={() => {
+                  closeMenu()
+                  requestInstall()
+                }}
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <Download size={16} aria-hidden="true" />
+                  Install app
+                </span>
+                <ArrowRight size={15} aria-hidden="true" className="text-[#777481]" />
+              </button>
+            )}
+
            {/*  <a
               className={menuRow}
               href="https://github.com/JesseJohn7/Clipio"
@@ -551,6 +584,18 @@ export default function LandingPage() {
         <Link className={`${primaryBtn} relative`} href="/app">
           Get started for free <ArrowRight size={17} aria-hidden="true" />
         </Link>
+
+        {/* INSTALL 5 of 6: CTA install link */}
+        {showInstall && (
+          <button
+            type="button"
+            onClick={requestInstall}
+            className="relative mt-4 inline-flex items-center gap-2 text-[13px] font-semibold text-[#d0bcff] transition-colors duration-200 hover:text-white"
+          >
+            <Download size={15} aria-hidden="true" />
+            Or install Clipio as an app
+          </button>
+        )}
       </section>
 
       {/* ================= FOOTER ================= */}
@@ -583,6 +628,9 @@ export default function LandingPage() {
           <FaGithub size={17} aria-hidden="true" />
         </a> */}
       </footer>
+
+      {/* INSTALL 6 of 6: install help dialog (iOS and other browsers) */}
+      {dialog}
     </main>
   )
 }
