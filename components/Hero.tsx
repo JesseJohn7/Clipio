@@ -377,14 +377,6 @@ export default function Hero() {
 
   return (
     <section className="relative isolate flex min-h-[90svh] w-full flex-col items-center justify-center overflow-hidden bg-black px-4 pb-16 pt-28 sm:px-6 sm:pb-20 sm:pt-32">
-      {/* Background glow */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        {/* purple wash from the top, fading to black */}
-        <div className="absolute inset-0 bg-gradient-to-b from-purple-950/70 via-violet-950/20 to-black" />
-        {/* main glow */}
-        <div className="absolute left-1/2 top-1/3 h-[320px] w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-violet-600/40 via-purple-600/30 to-fuchsia-600/30 blur-[100px] sm:h-[520px] sm:w-[820px] sm:blur-[140px]" />
-      </div>
-
       {/* Badge */}
       <div className="mb-5 flex max-w-full items-center gap-2 rounded-full border border-purple-500/30 bg-purple-500/10 px-3.5 py-1.5 sm:mb-6 sm:px-4">
         <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-violet-400 motion-reduce:animate-none" />
