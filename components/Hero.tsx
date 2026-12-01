@@ -20,6 +20,8 @@ import {
   ClipboardPaste,
   Music,
   RotateCcw,
+  Smartphone,
+  Share,
 } from 'lucide-react'
 
 /* -------------------------------------------------------------------------- */
@@ -31,9 +33,10 @@ import {
 
 const ui = {
   // gradients / accents (violet → fuchsia → pink, same as before)
-  gradientText: 'bg-gradient-to-r from-violet-400 via-fuchsia-400 to-pink-400 bg-clip-text text-transparent',
+  // PASTE the gradient classes from your "Skip the hassle" heading here to match it exactly
+  gradientText: 'bg-gradient-to-r from-violet-300 via-purple-400 to-fuchsia-400 bg-clip-text text-transparent',
   gradientBtn:
-    'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white shadow-lg shadow-violet-600/20',
+    'bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 hover:from-violet-500 hover:via-purple-500 hover:to-fuchsia-500 text-white shadow-lg shadow-purple-600/25',
   softBtn:
     'border border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20 hover:text-white',
   // surfaces
@@ -86,6 +89,11 @@ const PLATFORMS: Platform[] = [
     icon: FaLinkedin,
   },
 ]
+
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
 
 type Status = 'idle' | 'loading' | 'success' | 'error'
 
@@ -147,6 +155,66 @@ export default function Hero() {
   const [showClipboardBanner, setShowClipboardBanner] = useState(false)
   const hasCheckedClipboard = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  /* ---- PWA install ---- */
+  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
+  const [isStandalone, setIsStandalone] = useState(false)
+  const [isIOS, setIsIOS] = useState(false)
+  const [showIOSHint, setShowIOSHint] = useState(false)
+
+  useEffect(() => {
+    // Log an install to Supabase once per device (fire-and-forget)
+    const trackInstall = (source: 'appinstalled' | 'standalone_launch') => {
+      try {
+        if (localStorage.getItem('pwa_install_logged')) return
+        localStorage.setItem('pwa_install_logged', '1')
+      } catch {
+        /* storage blocked – still try to log */
+      }
+      fetch('/api/track-install', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source }),
+        keepalive: true,
+      }).catch(() => {})
+    }
+
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as any).standalone === true
+    setIsStandalone(standalone)
+    // Covers iPhone too: iOS never fires "appinstalled", but the installed app opens in standalone mode
+    if (standalone) trackInstall('standalone_launch')
+    setIsIOS(/iphone|ipad|ipod/i.test(navigator.userAgent))
+
+    const onPrompt = (e: Event) => {
+      e.preventDefault()
+      setInstallEvent(e as InstallPromptEvent)
+    }
+    const onInstalled = () => {
+      setInstallEvent(null)
+      setIsStandalone(true)
+      trackInstall('appinstalled')
+    }
+    window.addEventListener('beforeinstallprompt', onPrompt)
+    window.addEventListener('appinstalled', onInstalled)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt)
+      window.removeEventListener('appinstalled', onInstalled)
+    }
+  }, [])
+
+  const handleInstall = async () => {
+    if (installEvent) {
+      await installEvent.prompt()
+      await installEvent.userChoice
+      setInstallEvent(null)
+    } else if (isIOS) {
+      setShowIOSHint(v => !v)
+    }
+  }
+
+  const canShowInstall = !isStandalone && (!!installEvent || isIOS)
 
   /* ---- clipboard suggestion ---- */
   useEffect(() => {
@@ -311,11 +379,14 @@ export default function Hero() {
     <section className="relative isolate flex min-h-[90svh] w-full flex-col items-center justify-center overflow-hidden bg-black px-4 pb-16 pt-28 sm:px-6 sm:pb-20 sm:pt-32">
       {/* Background glow */}
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute left-1/2 top-1/3 h-[320px] w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-600/20 blur-[100px] sm:h-[500px] sm:w-[800px] sm:blur-[130px]" />
+        {/* purple wash from the top, fading to black */}
+        <div className="absolute inset-0 bg-gradient-to-b from-purple-950/70 via-violet-950/20 to-black" />
+        {/* main glow */}
+        <div className="absolute left-1/2 top-1/3 h-[320px] w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-violet-600/40 via-purple-600/30 to-fuchsia-600/30 blur-[100px] sm:h-[520px] sm:w-[820px] sm:blur-[140px]" />
       </div>
 
       {/* Badge */}
-      <div className="mb-5 flex max-w-full items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3.5 py-1.5 sm:mb-6 sm:px-4">
+      <div className="mb-5 flex max-w-full items-center gap-2 rounded-full border border-purple-500/30 bg-purple-500/10 px-3.5 py-1.5 sm:mb-6 sm:px-4">
         <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-violet-400 motion-reduce:animate-none" />
         <span className="truncate text-[11px] font-medium tracking-wide text-violet-300 sm:text-xs">
           100% free · Unlimited downloads · MP3 included
@@ -618,6 +689,24 @@ export default function Hero() {
           )
         })}
       </ul>
+
+      {/* Install app (PWA) */}
+      {canShowInstall && (
+        <div className="mt-6 flex flex-col items-center gap-2">
+          <button
+            onClick={handleInstall}
+            className={`inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold transition ${ui.softBtn} ${ui.focus}`}
+          >
+            <Smartphone className="h-4 w-4" aria-hidden="true" />
+            Install app
+          </button>
+          {showIOSHint && (
+            <p className="flex max-w-xs items-center gap-1.5 text-center text-xs text-zinc-400">
+              Tap <Share className="inline h-3.5 w-3.5" aria-hidden="true" /> Share, then “Add to Home Screen”.
+            </p>
+          )}
+        </div>
+      )}
     </section>
   )
 }
