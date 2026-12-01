@@ -192,8 +192,11 @@ export default function LandingPage() {
           <a className="text-[13px] font-medium text-[#b1afbb] transition-colors duration-200 hover:text-white" href="#features">
             Why Clipio
           </a>
-          <Link className="text-[13px] font-medium text-[#b1afbb] transition-colors duration-200 hover:text-white" href="/clips">
+                    <Link className="inline-flex items-center gap-2 text-[13px] font-medium text-[#b1afbb] transition-colors duration-200 hover:text-white" href="/clips">
             Clip Studio
+            <span className="rounded-full border border-[rgba(188,155,255,0.25)] bg-[rgba(162,124,234,0.1)] px-1.5 py-0.5 text-[9px] font-bold tracking-[0.08em] text-[#d0bcff]">
+              SOON
+            </span>
           </Link>
         </nav>
 
